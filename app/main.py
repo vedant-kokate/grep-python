@@ -8,82 +8,120 @@ import sys
 DIGITS = set(string.digits)
 WORD_CHARS = set(string.ascii_letters + string.digits + "_")
 
+# A pattern is parsed into a list of alternatives. Each alternative is a list of
+# (node, optional, repeat) items, and a node is one of:
+#   ("set", chars, negated)  one character that is in chars, or not in it if negated
+#   ("group", alternatives)  a parenthesised sub-pattern
+#   ("start",) or ("end",)   the ^ and $ anchors
+
 
 def parse_pattern(pattern):
-    """Split a pattern into (chars, negated, low, high) tokens.
+    alternatives, i = parse_alternatives(pattern, 0)
+    if i < len(pattern):
+        raise RuntimeError(f"Unmatched ) in pattern: {pattern}")
+    return alternatives
 
-    Each token matches between low and high characters; high is None if unlimited.
-    Also returns whether the pattern ends with an unescaped $ anchor.
+
+def parse_alternatives(pattern, i):
+    """Parse from i up to a closing parenthesis or the end of the pattern.
+
+    Returns the alternatives and the index where parsing stopped.
     """
-    tokens = []
-    at_end = False
-    i = 0
-    while i < len(pattern):
-        if pattern[i] == "\\":
-            escaped = pattern[i + 1 : i + 2]
-            if escaped == "d":
-                tokens.append((DIGITS, False, 1, 1))
-            elif escaped == "w":
-                tokens.append((WORD_CHARS, False, 1, 1))
-            elif escaped and escaped not in WORD_CHARS:
-                tokens.append(({escaped}, False, 1, 1))  # e.g. \\ or \[
-            else:
-                raise RuntimeError(f"Unhandled escape in pattern: {pattern}")
-            i += 2
-        elif pattern[i] == "[":
-            negated = pattern[i + 1 : i + 2] == "^"
-            start = i + 2 if negated else i + 1
-            end = pattern.find("]", start)
-            if end <= start:
-                raise RuntimeError(f"Empty or unclosed group in pattern: {pattern}")
-            tokens.append((set(pattern[start:end]), negated, 1, 1))
-            i = end + 1
-        elif pattern[i] == ".":
-            tokens.append(({"\n"}, True, 1, 1))  # anything but a newline
+    items = []
+    alternatives = [items]
+    while i < len(pattern) and pattern[i] != ")":
+        char = pattern[i]
+        if char == "|":
+            items = []
+            alternatives.append(items)
             i += 1
-        elif pattern[i] == "+" and tokens:
-            chars, negated, low, _ = tokens[-1]
-            tokens[-1] = (chars, negated, low, None)
-            i += 1
-        elif pattern[i] == "?" and tokens:
-            chars, negated, _, high = tokens[-1]
-            tokens[-1] = (chars, negated, 0, high)
-            i += 1
-        elif pattern[i] == "$" and i == len(pattern) - 1:
-            at_end = True
+        elif char in "+?" and items and items[-1][0][0] in ("set", "group"):
+            node, optional, repeat = items[-1]
+            items[-1] = (node, optional or char == "?", repeat or char == "+")
             i += 1
         else:
-            tokens.append(({pattern[i]}, False, 1, 1))
-            i += 1
-    return tokens, at_end
+            node, i = parse_node(pattern, i)
+            items.append((node, False, False))
+    return alternatives, i
 
 
-def match_here(input_line, start, tokens, at_end):
-    """Check whether the tokens match the input from start.
+def parse_node(pattern, i):
+    """Parse the single node at i. Returns it and the index just after it."""
+    char = pattern[i]
+    if char == "^":
+        return ("start",), i + 1
+    if char == "$":
+        return ("end",), i + 1
+    if char == ".":
+        return ("set", {"\n"}, True), i + 1  # anything but a newline
+    if char == "(":
+        alternatives, end = parse_alternatives(pattern, i + 1)
+        if end == len(pattern):
+            raise RuntimeError(f"Unclosed ( in pattern: {pattern}")
+        return ("group", alternatives), end + 1
+    if char == "[":
+        negated = pattern[i + 1 : i + 2] == "^"
+        start = i + 2 if negated else i + 1
+        end = pattern.find("]", start)
+        if end <= start:
+            raise RuntimeError(f"Empty or unclosed group in pattern: {pattern}")
+        return ("set", set(pattern[start:end]), negated), end + 1
+    if char == "\\":
+        escaped = pattern[i + 1 : i + 2]
+        if escaped == "d":
+            return ("set", DIGITS, False), i + 2
+        if escaped == "w":
+            return ("set", WORD_CHARS, False), i + 2
+        if escaped and escaped not in WORD_CHARS:
+            return ("set", {escaped}, False), i + 2  # e.g. \\ or \[
+        raise RuntimeError(f"Unhandled escape in pattern: {pattern}")
+    return ("set", {char}, False), i + 1
 
-    If at_end is set, the match must also finish at the end of the input.
-    """
-    if not tokens:
-        return not at_end or start == len(input_line)
 
-    chars, negated, low, high = tokens[0]
-    limit = len(input_line) if high is None else min(start + high, len(input_line))
-    end = start
-    while end < limit and (input_line[end] in chars) != negated:
-        end += 1
+# The match functions take every position a match could have reached so far, and
+# return every position it could reach next. An empty set means no match.
 
-    # Greedy: try the longest run first, then give back one character at a time.
-    return any(
-        match_here(input_line, stop, tokens[1:], at_end)
-        for stop in range(end, start + low - 1, -1)
-    )
+
+def match_alternatives(input_line, starts, alternatives):
+    ends = set()
+    for items in alternatives:
+        positions = starts
+        for item in items:
+            positions = match_item(input_line, positions, item)
+        ends |= positions
+    return ends
+
+
+def match_item(input_line, starts, item):
+    node, optional, repeat = item
+    reached = match_node(input_line, starts, node)
+    ends = reached | starts if optional else reached
+    while repeat and reached:
+        reached = match_node(input_line, reached, node) - ends
+        ends = ends | reached
+    return ends
+
+
+def match_node(input_line, starts, node):
+    kind = node[0]
+    if kind == "start":
+        return starts & {0}
+    if kind == "end":
+        return starts & {len(input_line)}
+    if kind == "group":
+        return match_alternatives(input_line, starts, node[1])
+    _, chars, negated = node
+    return {
+        pos + 1
+        for pos in starts
+        if pos < len(input_line) and (input_line[pos] in chars) != negated
+    }
 
 
 def match_pattern(input_line, pattern):
-    at_start = pattern.startswith("^")
-    tokens, at_end = parse_pattern(pattern[1:] if at_start else pattern)
-    starts = [0] if at_start else range(len(input_line) + 1)
-    return any(match_here(input_line, start, tokens, at_end) for start in starts)
+    # A match can start anywhere, so begin with every position.
+    starts = set(range(len(input_line) + 1))
+    return bool(match_alternatives(input_line, starts, parse_pattern(pattern)))
 
 
 def main():
