@@ -39,9 +39,9 @@ def parse_alternatives(pattern, i):
             items = []
             alternatives.append(items)
             i += 1
-        elif char in "+?" and items and items[-1][0][0] in ("set", "group"):
+        elif char in "*+?" and items and items[-1][0][0] in ("set", "group"):
             node, optional, repeat = items[-1]
-            items[-1] = (node, optional or char == "?", repeat or char == "+")
+            items[-1] = (node, optional or char in "*?", repeat or char in "*+")
             i += 1
         else:
             node, i = parse_node(pattern, i)
@@ -157,6 +157,18 @@ def highlight_matches(input_line, alternatives):
     return result + input_line[copied:]
 
 
+def read_lines(name):
+    """Return the lines of the named file, or of standard input if name is None."""
+    if name is None:
+        # Empty input counts as one blank line, so that "a?" can match it.
+        text = sys.stdin.read() or "\n"
+    else:
+        with open(name) as file:
+            text = file.read()
+    # The final newline ends the last line rather than starting another one.
+    return text.removesuffix("\n").split("\n") if text else []
+
+
 def main():
     args = sys.argv[1:]
     if "-E" not in args[:-1]:
@@ -170,24 +182,28 @@ def main():
         "--color=auto" in options and sys.stdout.isatty()
     )
 
-    # The final newline ends the last line rather than starting another one.
-    input_lines = sys.stdin.read().removesuffix("\n").split("\n")
+    files = [arg for arg in options if not arg.startswith("-")]
 
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
 
     alternatives = parse_pattern(pattern)
-    matches = [line for line in input_lines if match_line(line, alternatives)]
-    for line in matches:
-        if only_matching:
-            for start, end in find_matches(line, alternatives):
-                text = line[start:end]
-                print(highlight(text) if use_color else text)
-        elif use_color:
-            print(highlight_matches(line, alternatives))
-        else:
-            print(line)
-    exit(0 if matches else 1)
+    found = False
+    for name in files or [None]:
+        prefix = f"{name}:" if len(files) > 1 else ""
+        for line in read_lines(name):
+            if not match_line(line, alternatives):
+                continue
+            found = True
+            if only_matching:
+                for start, end in find_matches(line, alternatives):
+                    text = line[start:end]
+                    print(prefix + (highlight(text) if use_color else text))
+            elif use_color:
+                print(prefix + highlight_matches(line, alternatives))
+            else:
+                print(prefix + line)
+    exit(0 if found else 1)
 
 
 if __name__ == "__main__":
