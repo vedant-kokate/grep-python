@@ -38,6 +38,9 @@ def parse_pattern(pattern):
                 raise RuntimeError(f"Empty or unclosed group in pattern: {pattern}")
             tokens.append((set(pattern[start:end]), negated, 1, 1))
             i = end + 1
+        elif pattern[i] == ".":
+            tokens.append(({"\n"}, True, 1, 1))  # anything but a newline
+            i += 1
         elif pattern[i] == "+" and tokens:
             chars, negated, low, _ = tokens[-1]
             tokens[-1] = (chars, negated, low, None)
