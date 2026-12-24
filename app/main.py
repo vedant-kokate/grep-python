@@ -124,14 +124,19 @@ def match_line(input_line, alternatives):
     return bool(match_alternatives(input_line, starts, alternatives))
 
 
-def find_match(input_line, alternatives):
-    """Return the leftmost, longest matching text, or "" if nothing or only an
-    empty string matches."""
-    for start in range(len(input_line)):
+def find_matches(input_line, alternatives):
+    """Yield each non-overlapping match from left to right, skipping empty ones.
+
+    Where several matches start at the same position, the longest one wins.
+    """
+    start = 0
+    while start < len(input_line):
         end = max(match_alternatives(input_line, {start}, alternatives), default=start)
         if end > start:
-            return input_line[start:end]
-    return ""
+            yield input_line[start:end]
+            start = end
+        else:
+            start += 1
 
 
 def main():
@@ -152,10 +157,11 @@ def main():
     alternatives = parse_pattern(pattern)
     matches = [line for line in input_lines if match_line(line, alternatives)]
     for line in matches:
-        if not only_matching:
+        if only_matching:
+            for text in find_matches(line, alternatives):
+                print(text)
+        else:
             print(line)
-        elif text := find_match(line, alternatives):
-            print(text)
     exit(0 if matches else 1)
 
 
