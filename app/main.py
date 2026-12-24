@@ -8,6 +8,10 @@ import sys
 DIGITS = set(string.digits)
 WORD_CHARS = set(string.ascii_letters + string.digits + "_")
 
+# ANSI escape codes for bold red text, and for going back to normal.
+HIGHLIGHT_START = "\033[01;31m"
+HIGHLIGHT_END = "\033[m"
+
 # A pattern is parsed into a list of alternatives. Each alternative is a list of
 # (node, optional, repeat) items, and a node is one of:
 #   ("set", chars, negated)  one character that is in chars, or not in it if negated
@@ -125,7 +129,8 @@ def match_line(input_line, alternatives):
 
 
 def find_matches(input_line, alternatives):
-    """Yield each non-overlapping match from left to right, skipping empty ones.
+    """Yield the (start, end) of each non-overlapping match from left to right,
+    skipping empty ones.
 
     Where several matches start at the same position, the longest one wins.
     """
@@ -133,10 +138,23 @@ def find_matches(input_line, alternatives):
     while start < len(input_line):
         end = max(match_alternatives(input_line, {start}, alternatives), default=start)
         if end > start:
-            yield input_line[start:end]
+            yield start, end
             start = end
         else:
             start += 1
+
+
+def highlight(text):
+    return HIGHLIGHT_START + text + HIGHLIGHT_END
+
+
+def highlight_matches(input_line, alternatives):
+    result = ""
+    copied = 0
+    for start, end in find_matches(input_line, alternatives):
+        result += input_line[copied:start] + highlight(input_line[start:end])
+        copied = end
+    return result + input_line[copied:]
 
 
 def main():
@@ -146,7 +164,9 @@ def main():
         exit(1)
     i = args.index("-E")
     pattern = args[i + 1]
-    only_matching = "-o" in args[:i] + args[i + 2 :]
+    options = args[:i] + args[i + 2 :]
+    only_matching = "-o" in options
+    use_color = "--color=always" in options
 
     # The final newline ends the last line rather than starting another one.
     input_lines = sys.stdin.read().removesuffix("\n").split("\n")
@@ -158,8 +178,11 @@ def main():
     matches = [line for line in input_lines if match_line(line, alternatives)]
     for line in matches:
         if only_matching:
-            for text in find_matches(line, alternatives):
-                print(text)
+            for start, end in find_matches(line, alternatives):
+                text = line[start:end]
+                print(highlight(text) if use_color else text)
+        elif use_color:
+            print(highlight_matches(line, alternatives))
         else:
             print(line)
     exit(0 if matches else 1)
