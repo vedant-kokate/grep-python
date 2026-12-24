@@ -1,13 +1,19 @@
+import string
 import sys
 
 # import pyparsing - available if you need it!
 # import lark - available if you need it!
 
+# ASCII only, unlike str.isdigit() and str.isalnum(), which accept e.g. "²" and "é".
+DIGITS = set(string.digits)
+WORD_CHARS = set(string.ascii_letters + string.digits + "_")
+
 
 def match_pattern(input_line, pattern):
     if pattern == "\\d":
-        # Not str.isdigit(), which also accepts non-ASCII digits such as "²".
-        return any("0" <= char <= "9" for char in input_line)
+        return any(char in DIGITS for char in input_line)
+    elif pattern == "\\w":
+        return any(char in WORD_CHARS for char in input_line)
     elif len(pattern) == 1:
         return pattern in input_line
     else:
