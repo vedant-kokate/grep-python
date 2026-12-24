@@ -10,9 +10,9 @@ WORD_CHARS = set(string.ascii_letters + string.digits + "_")
 
 
 def parse_pattern(pattern):
-    """Split a pattern into (chars, negated, repeat) tokens.
+    """Split a pattern into (chars, negated, low, high) tokens.
 
-    Each token matches one character, or one or more if repeat is set (+).
+    Each token matches between low and high characters; high is None if unlimited.
     Also returns whether the pattern ends with an unescaped $ anchor.
     """
     tokens = []
@@ -22,11 +22,11 @@ def parse_pattern(pattern):
         if pattern[i] == "\\":
             escaped = pattern[i + 1 : i + 2]
             if escaped == "d":
-                tokens.append((DIGITS, False, False))
+                tokens.append((DIGITS, False, 1, 1))
             elif escaped == "w":
-                tokens.append((WORD_CHARS, False, False))
+                tokens.append((WORD_CHARS, False, 1, 1))
             elif escaped and escaped not in WORD_CHARS:
-                tokens.append(({escaped}, False, False))  # e.g. \\ or \[
+                tokens.append(({escaped}, False, 1, 1))  # e.g. \\ or \[
             else:
                 raise RuntimeError(f"Unhandled escape in pattern: {pattern}")
             i += 2
@@ -36,17 +36,21 @@ def parse_pattern(pattern):
             end = pattern.find("]", start)
             if end <= start:
                 raise RuntimeError(f"Empty or unclosed group in pattern: {pattern}")
-            tokens.append((set(pattern[start:end]), negated, False))
+            tokens.append((set(pattern[start:end]), negated, 1, 1))
             i = end + 1
         elif pattern[i] == "+" and tokens:
-            chars, negated, _ = tokens[-1]
-            tokens[-1] = (chars, negated, True)
+            chars, negated, low, _ = tokens[-1]
+            tokens[-1] = (chars, negated, low, None)
+            i += 1
+        elif pattern[i] == "?" and tokens:
+            chars, negated, _, high = tokens[-1]
+            tokens[-1] = (chars, negated, 0, high)
             i += 1
         elif pattern[i] == "$" and i == len(pattern) - 1:
             at_end = True
             i += 1
         else:
-            tokens.append(({pattern[i]}, False, False))
+            tokens.append(({pattern[i]}, False, 1, 1))
             i += 1
     return tokens, at_end
 
@@ -59,8 +63,8 @@ def match_here(input_line, start, tokens, at_end):
     if not tokens:
         return not at_end or start == len(input_line)
 
-    chars, negated, repeat = tokens[0]
-    limit = len(input_line) if repeat else min(start + 1, len(input_line))
+    chars, negated, low, high = tokens[0]
+    limit = len(input_line) if high is None else min(start + high, len(input_line))
     end = start
     while end < limit and (input_line[end] in chars) != negated:
         end += 1
@@ -68,7 +72,7 @@ def match_here(input_line, start, tokens, at_end):
     # Greedy: try the longest run first, then give back one character at a time.
     return any(
         match_here(input_line, stop, tokens[1:], at_end)
-        for stop in range(end, start, -1)
+        for stop in range(end, start + low - 1, -1)
     )
 
 
