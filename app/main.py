@@ -14,6 +14,9 @@ def match_pattern(input_line, pattern):
         return any(char in DIGITS for char in input_line)
     elif pattern == "\\w":
         return any(char in WORD_CHARS for char in input_line)
+    elif len(pattern) > 2 and pattern[0] == "[" and pattern[-1] == "]":
+        group = set(pattern[1:-1])
+        return any(char in group for char in input_line)
     elif len(pattern) == 1:
         return pattern in input_line
     else:
