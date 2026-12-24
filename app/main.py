@@ -124,14 +124,27 @@ def match_line(input_line, alternatives):
     return bool(match_alternatives(input_line, starts, alternatives))
 
 
+def find_match(input_line, alternatives):
+    """Return the leftmost, longest matching text, or "" if nothing or only an
+    empty string matches."""
+    for start in range(len(input_line)):
+        end = max(match_alternatives(input_line, {start}, alternatives), default=start)
+        if end > start:
+            return input_line[start:end]
+    return ""
+
+
 def main():
-    pattern = sys.argv[2]
+    args = sys.argv[1:]
+    if "-E" not in args[:-1]:
+        print("Expected a pattern after '-E'", file=sys.stderr)
+        exit(1)
+    i = args.index("-E")
+    pattern = args[i + 1]
+    only_matching = "-o" in args[:i] + args[i + 2 :]
+
     # The final newline ends the last line rather than starting another one.
     input_lines = sys.stdin.read().removesuffix("\n").split("\n")
-
-    if sys.argv[1] != "-E":
-        print("Expected first argument to be '-E'")
-        exit(1)
 
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
@@ -139,7 +152,10 @@ def main():
     alternatives = parse_pattern(pattern)
     matches = [line for line in input_lines if match_line(line, alternatives)]
     for line in matches:
-        print(line)
+        if not only_matching:
+            print(line)
+        elif text := find_match(line, alternatives):
+            print(text)
     exit(0 if matches else 1)
 
 
