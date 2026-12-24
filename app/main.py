@@ -118,16 +118,16 @@ def match_node(input_line, starts, node):
     }
 
 
-def match_pattern(input_line, pattern):
+def match_line(input_line, alternatives):
     # A match can start anywhere, so begin with every position.
     starts = set(range(len(input_line) + 1))
-    return bool(match_alternatives(input_line, starts, parse_pattern(pattern)))
+    return bool(match_alternatives(input_line, starts, alternatives))
 
 
 def main():
     pattern = sys.argv[2]
-    # The line ending isn't part of the line, so [^abc] must not match it.
-    input_line = sys.stdin.read().rstrip("\n")
+    # The final newline ends the last line rather than starting another one.
+    input_lines = sys.stdin.read().removesuffix("\n").split("\n")
 
     if sys.argv[1] != "-E":
         print("Expected first argument to be '-E'")
@@ -136,11 +136,11 @@ def main():
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
 
-    if match_pattern(input_line, pattern):
-        print(input_line)
-        exit(0)
-    else:
-        exit(1)
+    alternatives = parse_pattern(pattern)
+    matches = [line for line in input_lines if match_line(line, alternatives)]
+    for line in matches:
+        print(line)
+    exit(0 if matches else 1)
 
 
 if __name__ == "__main__":
