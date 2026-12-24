@@ -166,7 +166,9 @@ def main():
     pattern = args[i + 1]
     options = args[:i] + args[i + 2 :]
     only_matching = "-o" in options
-    use_color = "--color=always" in options
+    use_color = "--color=always" in options or (
+        "--color=auto" in options and sys.stdout.isatty()
+    )
 
     # The final newline ends the last line rather than starting another one.
     input_lines = sys.stdin.read().removesuffix("\n").split("\n")
