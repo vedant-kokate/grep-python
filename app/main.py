@@ -46,10 +46,13 @@ def parse_alternatives(pattern, i):
             items[-1] = (node, optional or char in "*?", repeat or char in "*+")
             i += 1
         elif char == "{" and can_repeat and (interval := parse_interval(pattern, i)):
-            low, unlimited, i = interval
+            low, high, i = interval
             copies = [items[-1]] * low
-            if unlimited:
-                copies.append((("group", [[items[-1]]]), True, True))
+            extra = ("group", [[items[-1]]])
+            if high is None:
+                copies.append((extra, True, True))
+            else:
+                copies += [(extra, True, False)] * (high - low)
             # Group the copies, so that a quantifier after this applies to them all.
             items[-1] = (("group", [copies]), False, False)
         else:
@@ -59,16 +62,20 @@ def parse_alternatives(pattern, i):
 
 
 def parse_interval(pattern, i):
-    """Parse the {n} or {n,} at i.
+    """Parse the {n}, {n,} or {n,m} at i.
 
-    Returns n, whether there is no upper limit, and the index just after the
-    interval, or None if there isn't a valid one.
+    Returns the lowest and highest counts and the index just after the interval,
+    or None if there isn't a valid one. The highest is None if there is no limit.
     """
     end = pattern.find("}", i)
     low, comma, high = pattern[i + 1 : max(end, i + 1)].partition(",")
-    if not low or high or any(char not in DIGITS for char in low):
+    if not low or any(char not in DIGITS for char in low + high):
         return None
-    return int(low), bool(comma), end + 1
+    if not comma:
+        high = low
+    if high and int(high) < int(low):
+        raise RuntimeError(f"Interval out of order in pattern: {pattern}")
+    return int(low), int(high) if high else None, end + 1
 
 
 def parse_node(pattern, i):
