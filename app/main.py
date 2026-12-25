@@ -36,18 +36,29 @@ def parse_alternatives(pattern, i):
     alternatives = [items]
     while i < len(pattern) and pattern[i] != ")":
         char = pattern[i]
+        can_repeat = items and items[-1][0][0] in ("set", "group")
         if char == "|":
             items = []
             alternatives.append(items)
             i += 1
-        elif char in "*+?" and items and items[-1][0][0] in ("set", "group"):
+        elif char in "*+?" and can_repeat:
             node, optional, repeat = items[-1]
             items[-1] = (node, optional or char in "*?", repeat or char in "*+")
             i += 1
+        elif char == "{" and can_repeat and (count := parse_count(pattern, i)):
+            # Group the copies, so that a quantifier after this applies to them all.
+            items[-1] = (("group", [[items[-1]] * int(count)]), False, False)
+            i += len(count) + 2
         else:
             node, i = parse_node(pattern, i)
             items.append((node, False, False))
     return alternatives, i
+
+
+def parse_count(pattern, i):
+    """Return the digits of the {n} at i, or "" if there isn't a valid one."""
+    count = pattern[i + 1 : max(pattern.find("}", i), i + 1)]
+    return count if all(char in DIGITS for char in count) else ""
 
 
 def parse_node(pattern, i):
