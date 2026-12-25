@@ -1,3 +1,4 @@
+import os
 import string
 import sys
 
@@ -157,13 +158,24 @@ def highlight_matches(input_line, alternatives):
     return result + input_line[copied:]
 
 
+def find_files(directory):
+    """Yield the path of every regular file under directory, skipping symlinks."""
+    for folder, subfolders, names in os.walk(directory):
+        subfolders.sort()
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            if os.path.isfile(path) and not os.path.islink(path):
+                yield path
+
+
 def read_lines(name):
     """Return the lines of the named file, or of standard input if name is None."""
     if name is None:
         # Empty input counts as one blank line, so that "a?" can match it.
         text = sys.stdin.read() or "\n"
     else:
-        with open(name) as file:
+        # Don't stop at binary files, which a recursive search can easily reach.
+        with open(name, errors="replace") as file:
             text = file.read()
     # The final newline ends the last line rather than starting another one.
     return text.removesuffix("\n").split("\n") if text else []
@@ -183,6 +195,17 @@ def main():
     )
 
     files = [arg for arg in options if not arg.startswith("-")]
+    show_names = len(files) > 1
+    if "-r" in options:
+        paths, files = files, []
+        for path in paths:
+            if os.path.isdir(path):
+                files.extend(find_files(path))
+                show_names = True
+            else:
+                files.append(path)
+        if paths and not files:
+            exit(1)  # Only empty directories, so don't fall back to standard input
 
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!", file=sys.stderr)
@@ -190,7 +213,7 @@ def main():
     alternatives = parse_pattern(pattern)
     found = False
     for name in files or [None]:
-        prefix = f"{name}:" if len(files) > 1 else ""
+        prefix = f"{name}:" if show_names else ""
         for line in read_lines(name):
             if not match_line(line, alternatives):
                 continue
