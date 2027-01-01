@@ -1,5 +1,3 @@
-[![progress-banner](https://backend.codecrafters.io/progress/grep/e3bf0a70-ee89-44c0-b668-fff45a8e4ad5)](https://app.codecrafters.io/users/vedant-kokate?r=2qF)
-
 # grep in Python
 
 A small `grep` written from scratch in Python, in about 300 lines, using only the standard library. The regex engine is its own: it doesn't use Python's `re` module. It searches files, directories or standard input, and supports groups, alternation, quantifiers, anchors and backreferences.
@@ -90,3 +88,5 @@ echo 'cat and cat' | ./your_program.sh -E '(cat|dog) and \1'
 ```
 
 There's no test suite in the repo. The program was tested against CodeCrafters' tester with `codecrafters submit`, and its matching was compared with Python's `re` on random patterns.
+
+[![progress-banner](https://backend.codecrafters.io/progress/grep/e3bf0a70-ee89-44c0-b668-fff45a8e4ad5)](https://app.codecrafters.io/users/vedant-kokate?r=2qF)
